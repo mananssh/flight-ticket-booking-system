@@ -1,0 +1,75 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "cockroachdb"
+  url      = env("DATABASE_URL")
+}
+
+model Passenger {
+  id         String   @id @default(uuid()) @map("passenger_id")
+  firstName  String   @map("first_name")
+  lastName   String   @map("last_name")
+  email      String   @unique
+  phone      String
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  bookings   Booking[]
+
+  @@map("passengers")
+}
+
+model Flight {
+  id                String   @id @default(uuid()) @map("flight_id")
+  flightNumber      String   @unique @map("flight_number")
+  departureAirport  String   @map("departure_airport")
+  arrivalAirport    String   @map("arrival_airport")
+  departureTime     DateTime @map("departure_time")
+  arrivalTime       DateTime @map("arrival_time")
+  price             Decimal  @db.Decimal(10, 2)
+  totalSeats        Int      @map("total_seats")
+  availableSeats    Int      @map("available_seats")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  tickets           Ticket[]
+
+  @@map("flights")
+}
+
+model Booking {
+  id          String   @id @default(uuid()) @map("booking_id")
+  passengerId String   @map("passenger_id")
+  bookingDate DateTime @map("booking_date")
+  totalAmount Decimal  @db.Decimal(10, 2) @map("total_amount")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  passenger   Passenger @relation(fields: [passengerId], references: [id])
+  tickets     Ticket[]
+
+  @@map("bookings")
+}
+
+model Ticket {
+  id         String   @id @default(uuid()) @map("ticket_id")
+  bookingId  String   @map("booking_id")
+  flightId   String   @map("flight_id")
+  seatNumber String   @map("seat_number")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  booking    Booking @relation(fields: [bookingId], references: [id])
+  flight     Flight  @relation(fields: [flightId], references: [id])
+
+  @@map("tickets")
+}

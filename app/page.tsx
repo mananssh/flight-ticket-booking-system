@@ -1,103 +1,240 @@
-import Image from "next/image";
+// app/page.tsx
+'use client'
+import { useState } from 'react'
+import { usePassengers } from '@/hooks/usePassengers'
+import { useFlights } from '@/hooks/useFlights'
+import { useBookings } from '@/hooks/useBooking'
+import PassengerForm from '@/components/PassengerForm'
+import FlightForm from '@/components/FlightForm'
+import BookingForm from '@/components/BookingForm'
 
-export default function Home() {
+export default function HomePage() {
+  const [activeTab, setActiveTab] = useState<'passengers' | 'flights' | 'bookings'>('passengers')
+  const [showForm, setShowForm] = useState(false)
+
+  const { passengers, loading: passengersLoading, error: passengersError, createPassenger, deletePassenger } = usePassengers()
+  const { flights, loading: flightsLoading, error: flightsError, createFlight, deleteFlight } = useFlights()
+  const { bookings, loading: bookingsLoading, error: bookingsError, createBooking, deleteBooking } = useBookings()
+
+  const tabs = [
+    { key: 'passengers' as const, label: 'Passengers', count: passengers.length },
+    { key: 'flights' as const, label: 'Flights', count: flights.length },
+    { key: 'bookings' as const, label: 'Bookings', count: bookings.length },
+  ]
+
+  const renderContent = () => {
+    if (showForm) {
+      switch (activeTab) {
+        case 'passengers':
+          return <PassengerForm onSubmit={createPassenger} onCancel={() => setShowForm(false)} />
+        case 'flights':
+          return <FlightForm onSubmit={createFlight} onCancel={() => setShowForm(false)} />
+        case 'bookings':
+          return <BookingForm
+            passengers={passengers}
+            flights={flights}
+            onSubmit={createBooking}
+            onCancel={() => setShowForm(false)}
+          />
+      }
+    }
+
+    switch (activeTab) {
+      case 'passengers':
+        if (passengersLoading) return <div className="text-center py-8">Loading passengers...</div>
+        if (passengersError) return <div className="text-red-600 text-center py-8">Error: {passengersError}</div>
+
+        return (
+          <div className="space-y-4">
+            {passengers.length === 0 ? (
+              <div className="text-center py-8 text-black">No passengers found</div>
+            ) : (
+              passengers.map(passenger => (
+                <div key={passenger.id} className="bg-white p-4 rounded-lg border">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-bold text-lg  text-black">{passenger.firstName} {passenger.lastName}</h3>
+                      <p className="text-black">{passenger.email}</p>
+                      <p className="text-black">{passenger.phone}</p>
+                      <p className="text-sm text-black">
+                        Created: {new Date(passenger.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => deletePassenger(passenger.id)}
+                      className="bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )
+
+      case 'flights':
+        if (flightsLoading) return <div className="text-center py-8">Loading flights...</div>
+        if (flightsError) return <div className="text-red-600 text-center py-8">Error: {flightsError}</div>
+
+        return (
+          <div className="space-y-4">
+            {flights.length === 0 ? (
+              <div className="text-center py-8 text-black">No flights found</div>
+            ) : (
+              flights.map(flight => (
+                <div key={flight.id} className="bg-white p-4 rounded-lg border">
+                  <div className="flex justify-between items-start">
+                    <div className="flex-1">
+                      <div className="flex justify-between items-center mb-2">
+                        <h3 className="font-bold text-black text-lg">{flight.flightNumber}</h3>
+                        <span className="text-xl font-bold text-green-600">${flight.price}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <p className="font-medium">Route</p>
+                          <p>{flight.departureAirport} → {flight.arrivalAirport}</p>
+                        </div>
+                        <div>
+                          <p className="font-medium">Seats</p>
+                          <p>{flight.availableSeats} / {flight.totalSeats} available</p>
+                        </div>
+                        <div>
+                          <p className="font-medium">Departure</p>
+                          <p>{new Date(flight.departureTime).toLocaleString()}</p>
+                        </div>
+                        <div>
+                          <p className="font-medium">Arrival</p>
+                          <p>{new Date(flight.arrivalTime).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => deleteFlight(flight.id)}
+                      className="bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700 ml-4"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )
+
+      case 'bookings':
+        if (bookingsLoading) return <div className="text-center py-8">Loading bookings...</div>
+        if (bookingsError) return <div className="text-red-600 text-center py-8">Error: {bookingsError}</div>
+
+        return (
+          <div className="space-y-4">
+            {bookings.length === 0 ? (
+              <div className="text-center py-8 text-black">No bookings found</div>
+            ) : (
+              bookings.map(booking => (
+                <div key={booking.id} className="bg-white p-4 rounded-lg border">
+                  <div className="flex justify-between items-start">
+                    <div className="flex-1">
+                      <div className="flex justify-between items-center mb-2">
+                        <h3 className="font-medium text-lg">
+                          Booking #{booking.id.slice(0, 8)}
+                        </h3>
+                        <span className="text-xl font-bold text-blue-600">${booking.totalAmount}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gapw-4 text-sm">
+                        <div>
+                          <p className="font-medium">Passenger</p>
+                          <p>
+                            {booking.passenger?.firstName} {booking.passenger?.lastName}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="font-medium">Booking Date</p>
+                          <p>{new Date(booking.bookingDate).toLocaleString()}</p>
+                        </div>
+                        <div className="col-span-2">
+                          <p className="font-medium">Tickets ({booking.tickets?.length || 0})</p>
+                          {booking.tickets?.map(ticket => (
+                            <div key={ticket.id} className="ml-2 mt-1 p-2 bg-gray-50 rounded text-xs">
+                              <p>Flight: {ticket.flight?.flightNumber}</p>
+                              <p>Seat: {ticket.seatNumber}</p>
+                              <p>Route: {ticket.flight?.departureAirport} → {ticket.flight?.arrivalAirport}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => deleteBooking(booking.id)}
+                      className="bg-red-600 text-white px-3 py-1 rounded text-sm hover:bg-red-700 ml-4"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )
+
+      default:
+        return null
+    }
+  }
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+    <div className="min-h-screen bg-gray-100">
+      <div className="container mx-auto px-4 py-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Flight Booking System</h1>
+          <p className="text-black">Manage passengers, flights, and bookings</p>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+
+        {/* Tab Navigation */}
+        <div className="bg-white rounded-lg shadow mb-6">
+          <div className="border-b">
+            <nav className="flex space-x-8 px-6">
+              {tabs.map(tab => (
+                <button
+                  key={tab.key}
+                  onClick={() => {
+                    setActiveTab(tab.key)
+                    setShowForm(false)
+                  }}
+                  className={`py-4 px-2 border-b-2 font-medium text-sm ${activeTab === tab.key
+                      ? 'border-blue-500 text-blue-600'
+                      : 'border-transparent text-black hover:text-gray-700'
+                    }`}
+                >
+                  {tab.label} ({tab.count})
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          {/* Action Bar */}
+          <div className="px-6 py-4 bg-gray-50">
+            <div className="flex justify-between items-center">
+              <h2 className="text-xl font-semibold text-gray-900 capitalize">
+                {activeTab}
+              </h2>
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700"
+              >
+                {showForm ? 'Cancel' : `Add ${activeTab.slice(0, -1)}`}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="bg-white rounded-lg shadow">
+          <div className="p-6">
+            {renderContent()}
+          </div>
+        </div>
+      </div>
     </div>
-  );
+  )
 }
