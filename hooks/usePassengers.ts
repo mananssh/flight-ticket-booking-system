@@ -1,51 +1,72 @@
-// hooks/usePassengers.ts
-'use client'
 import { useState, useEffect } from 'react'
 import { Passenger, CreatePassenger } from '@/types'
-import { passengersApi } from '@/lib/api'
 
 export function usePassengers() {
-    const [passengers, setPassengers] = useState<Passenger[]>([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
+  const [passengers, setPassengers] = useState<Passenger[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-    const fetchPassengers = async () => {
-        try {
-            setLoading(true)
-            const data = await passengersApi.getAll()
-            setPassengers(data)
-            setError(null)
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to fetch passengers')
-        } finally {
-            setLoading(false)
-        }
+  const fetchPassengers = async () => {
+    try {
+      setLoading(true)
+      const res = await fetch('/api/passengers')
+      if (!res.ok) throw new Error('Failed to fetch passengers')
+      const data = await res.json()
+      setPassengers(data)
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error')
+    } finally {
+      setLoading(false)
     }
+  }
 
-    const createPassenger = async (data: CreatePassenger) => {
-        try {
-            const newPassenger = await passengersApi.create(data)
-            setPassengers(prev => [...prev, newPassenger])
-            return newPassenger
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to create passenger')
-            throw err
-        }
+  useEffect(() => {
+    fetchPassengers()
+  }, [])
+
+  const createPassenger = async (data: CreatePassenger) => {
+    try {
+      const res = await fetch('/api/passengers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      })
+      if (!res.ok) throw new Error('Failed to create passenger')
+      await fetchPassengers()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error')
     }
+  }
 
-    const deletePassenger = async (id: string) => {
-        try {
-            await passengersApi.delete(id)
-            setPassengers(prev => prev.filter(p => p.id !== id))
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to delete passenger')
-            throw err
-        }
+  const updatePassenger = async (data: Passenger) => {
+    try {
+      const res = await fetch(`/api/passengers/${data.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          firstName: data.firstName,
+          lastName: data.lastName,
+          email: data.email,
+          phone: data.phone
+        })
+      })
+      if (!res.ok) throw new Error('Failed to update passenger')
+      await fetchPassengers()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error')
     }
+  }
 
-    useEffect(() => {
-        fetchPassengers()
-    }, [])
+  const deletePassenger = async (id: string) => {
+    try {
+      const res = await fetch(`/api/passengers/${id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error('Failed to delete passenger')
+      await fetchPassengers()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error')
+    }
+  }
 
-    return { passengers, loading, error, createPassenger, deletePassenger, refetch: fetchPassengers }
+  return { passengers, loading, error, createPassenger, updatePassenger, deletePassenger }
 }

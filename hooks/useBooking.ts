@@ -1,51 +1,69 @@
-// hooks/useBookings.ts
-'use client'
 import { useState, useEffect } from 'react'
 import { Booking, CreateBooking } from '@/types'
-import { bookingsApi } from '@/lib/api'
 
 export function useBookings() {
-    const [bookings, setBookings] = useState<Booking[]>([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
+  const [bookings, setBookings] = useState<Booking[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-    const fetchBookings = async () => {
-        try {
-            setLoading(true)
-            const data = await bookingsApi.getAll()
-            setBookings(data)
-            setError(null)
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to fetch bookings')
-        } finally {
-            setLoading(false)
-        }
+  const fetchBookings = async () => {
+    try {
+      setLoading(true)
+      const res = await fetch('/api/bookings')
+      if (!res.ok) throw new Error('Failed to fetch bookings')
+      const data = await res.json()
+      setBookings(data)
+      setError(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error')
+    } finally {
+      setLoading(false)
     }
+  }
 
-    const createBooking = async (data: CreateBooking) => {
-        try {
-            const newBooking = await bookingsApi.create(data)
-            setBookings(prev => [...prev, newBooking])
-            return newBooking
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to create booking')
-            throw err
-        }
+  useEffect(() => {
+    fetchBookings()
+  }, [])
+
+  const createBooking = async (data: CreateBooking) => {
+    try {
+      const res = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      })
+      if (!res.ok) throw new Error('Failed to create booking')
+      await fetchBookings()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error')
     }
+  }
 
-    const deleteBooking = async (id: string) => {
-        try {
-            await bookingsApi.delete(id)
-            setBookings(prev => prev.filter(b => b.id !== id))
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to delete booking')
-            throw err
-        }
+  const updateBooking = async (data: { id: string, totalAmount: number }) => {
+    try {
+      const res = await fetch(`/api/bookings/${data.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          totalAmount: data.totalAmount
+        })
+      })
+      if (!res.ok) throw new Error('Failed to update booking')
+      await fetchBookings()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error')
     }
+  }
 
-    useEffect(() => {
-        fetchBookings()
-    }, [])
+  const deleteBooking = async (id: string) => {
+    try {
+      const res = await fetch(`/api/bookings/${id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error('Failed to delete booking')
+      await fetchBookings()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unknown error')
+    }
+  }
 
-    return { bookings, loading, error, createBooking, deleteBooking, refetch: fetchBookings }
+  return { bookings, loading, error, createBooking, updateBooking, deleteBooking }
 }
