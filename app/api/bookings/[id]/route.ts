@@ -81,42 +81,68 @@ export async function PUT(
 }
 
 // DELETE /api/bookings/[id]
+// DELETE /api/bookings/[id]
 export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
+  request: Request,
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
-    // Delete booking and restore available seats in a transaction
-    await prisma.$transaction(async (tx) => {
-      // Get tickets to restore seats
+    const { id } = await context.params // <-- IMPORTANT: await params
+
+    // Transaction: restore seats, delete tickets, delete booking
+    const result = await prisma.$transaction(async (tx) => {
+      // 1) Get tickets to restore seats
       const tickets = await tx.ticket.findMany({
-        where: { bookingId: params.id }
+        where: { bookingId: id } // use awaited id variable
       })
-      
-      // Restore available seats
-      for (const ticket of tickets) {
-        await tx.flight.update({
-          where: { id: ticket.flightId },
-          data: {
-            availableSeats: {
-              increment: 1
+
+      // If your ticket model references flight via `flightId`, adjust accordingly
+      // 2) Restore seats for each ticket's flight (assumes ticket has flightId and seatCount = 1)
+      // If you store seatCount per ticket or per ticket type, adjust logic accordingly.
+      for (const t of tickets) {
+        if (t.flightId) {
+          // Example: increment availableSeats by 1 per ticket
+          await tx.flight.update({
+            where: { id: t.flightId },
+            data: {
+              availableSeats: { increment: 1 }
             }
-          }
-        })
+          })
+        }
       }
-      
-      // Delete the booking (tickets will be deleted via cascade)
-      await tx.booking.delete({
-        where: { id: params.id }
+
+      // 3) Delete tickets belonging to the booking
+      await tx.ticket.deleteMany({
+        where: { bookingId: id }
       })
+
+      // 4) Delete booking
+      const deletedBooking = await tx.booking.delete({
+        where: { id }
+      })
+
+      return { deletedBookingCount: 1, deletedTicketCount: tickets.length }
     })
-    
-    return NextResponse.json({ message: 'Booking deleted successfully' })
-  } catch (error) {
+
+    return new Response(JSON.stringify({ message: 'Booking deleted', result }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    })
+  } catch (error: any) {
     console.error('Error deleting booking:', error)
-    return NextResponse.json(
-      { error: 'Failed to delete booking' },
-      { status: 500 }
-    )
+
+    // Prisma known error check (example codes: P2003 = foreign key, P2025 = not found)
+    if (error?.code === 'P2025') {
+      return new Response(JSON.stringify({ error: 'Booking not found' }), { status: 404 })
+    }
+    if (error?.code === 'P2003') {
+      // Child records prevented delete — defensive fallback
+      return new Response(
+        JSON.stringify({ error: 'Cannot delete booking: related records exist (foreign key constraint)' }),
+        { status: 409 }
+      )
+    }
+
+    return new Response(JSON.stringify({ error: 'Failed to delete booking' }), { status: 500 })
   }
 }

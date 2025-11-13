@@ -93,19 +93,52 @@ export async function PUT(
 // DELETE /api/flights/[id]
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
-    await prisma.flight.delete({
-      where: { id: params.id }
+    const { id } = await context.params
+
+    // Transaction: delete tickets referencing this flight, then delete the flight.
+    // If you want to preserve tickets or cancel bookings instead, change logic accordingly.
+    const result = await prisma.$transaction(async (tx) => {
+      // 1) Find tickets for diagnostics (optional)
+      const tickets = await tx.ticket.findMany({
+        where: { flightId: id }
+      })
+
+      // 2) Delete those tickets
+      const deletedTickets = await tx.ticket.deleteMany({
+        where: { flightId: id }
+      })
+
+      // 3) Delete the flight
+      const deletedFlight = await tx.flight.delete({
+        where: { id }
+      })
+
+      return {
+        deletedTicketCount: deletedTickets.count ?? 0,
+        deletedFlightId: deletedFlight.id
+      }
     })
-    
-    return NextResponse.json({ message: 'Flight deleted successfully' })
-  } catch (error) {
+
+    return NextResponse.json({ message: 'Flight deleted successfully', result })
+  } catch (error: any) {
     console.error('Error deleting flight:', error)
-    return NextResponse.json(
-      { error: 'Failed to delete flight' },
-      { status: 500 }
-    )
+
+    // Common Prisma error handling
+    if (error?.code === 'P2025') {
+      // Record to delete not found
+      return NextResponse.json({ error: 'Flight not found' }, { status: 404 })
+    }
+    if (error?.code === 'P2003') {
+      // Foreign key constraint (if some other table still references the flight)
+      return NextResponse.json(
+        { error: 'Cannot delete flight: related records exist (foreign key constraint)' },
+        { status: 409 }
+      )
+    }
+
+    return NextResponse.json({ error: 'Failed to delete flight' }, { status: 500 })
   }
 }
